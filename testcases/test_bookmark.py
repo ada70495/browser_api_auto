@@ -78,6 +78,26 @@ class TestBookmarkApi:
         ids = [item["bookmark_id"] for item in get_value(remain, "data.list")]
         assert bookmark_id not in ids, "删除后列表中不应再有该收藏"
 
+    @allure.story("收藏标题含特殊字符")
+    def test_add_bookmark_special_title(self):
+        """标题含 & < > 与引号时原样保存，且能按字符片段检索到"""
+        bookmark = BookmarkPage()
+        title = '特殊字符&A <标签> "引号"'
+        url = "https://www.example.com/special?a=1&b=2"
+
+        resp = bookmark.add_bookmark(title, url)
+        res_json = resp.json()
+
+        assert_status_code(resp)
+        assert_msg_contain(res_json, "收藏添加成功")
+        assert get_value(res_json, "data.title") == title, "标题应原样保存，特殊字符不被转义"
+        assert get_value(res_json, "data.url") == url, "带参数的链接应原样保存"
+
+        found = bookmark.get_bookmark_list(keyword="特殊字符&A").json()
+        hit = [i for i in get_value(found, "data.list") if i["bookmark_id"] == get_value(res_json, "data.bookmark_id")]
+        assert hit, "按特殊字符片段应能检索到该收藏"
+        assert hit[0]["title"] == title, "检索结果标题与新增时一致"
+
     @allure.story("关键字无命中时返回空列表")
     def test_search_bookmark_no_match(self):
         bookmark = BookmarkPage()

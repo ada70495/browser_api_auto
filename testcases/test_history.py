@@ -76,3 +76,24 @@ class TestHistoryApi:
 
         tail = [item["title"] for item in get_value(res_json, "data.list")][-len(records):]
         assert tail == [r[0] for r in records], "列表尾部顺序应与添加顺序一致"
+
+    @allure.story("跨天记录按追加顺序排列")
+    def test_history_cross_day_order(self):
+        """前一天深夜、次日凌晨与次日傍晚的三条记录，按追加顺序排在列表尾部"""
+        history = HistoryPage()
+        before_total = get_value(history.get_history_list().json(), "data.total")
+
+        records = [
+            ("跨天前一晚", "https://www.example.com/day1", "2026-11-27 23:50:00"),
+            ("跨天次日凌晨", "https://www.example.com/day2-am", "2026-11-28 00:10:00"),
+            ("跨天次日傍晚", "https://www.example.com/day2-pm", "2026-11-28 18:30:00"),
+        ]
+        for title, url, visit_time in records:
+            assert_status_code(history.add_history(title, url, visit_time))
+
+        res_json = history.get_history_list().json()
+        assert get_value(res_json, "data.total") == before_total + len(records), (
+            "跨天追加后总数应按条数递增"
+        )
+        tail = [item["title"] for item in get_value(res_json, "data.list")][-len(records):]
+        assert tail == [r[0] for r in records], "跨天记录的尾部顺序仍应与追加顺序一致"
