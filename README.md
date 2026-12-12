@@ -4,8 +4,8 @@
 覆盖登录、收藏夹、浏览历史、缓存清理与无痕模式。
 技术栈：Python 3.13 + requests + pytest + PyYAML + Allure + loguru，被测服务用 Flask 起在本地。
 
-被测服务是仓库里的一个 Flask 应用（`mock_server/app.py`），9 个业务接口，路径统一在 `/api/v1` 前缀下，
-带参数校验和会话状态。用例都指向这个本机服务；当前 25 条，框架代码覆盖率 71%。
+被测服务是仓库里的一个 Flask 应用（`mock_server/app.py`），10 个业务接口，路径统一在 `/api/v1` 前缀下，
+带参数校验和会话状态。用例都指向这个本机服务；当前 27 条，框架代码覆盖率 83%。
 
 ## 环境要求
 
@@ -57,7 +57,7 @@ pip install -r requirements.txt
 | `data/*.yaml` | 各模块用例参数与预期值 |
 | `testcases/conftest.py` | `login_data`（登录用例数据）、`mock_ready`（复位服务）、`get_login_token`（session 级登录） |
 | `testcases/test_*.py` | 参数化执行 + 业务断言，不出现 URL 和请求细节 |
-| `mock_server/app.py` | 被测服务：9 个业务接口 + `/health` + `/__admin/reset` |
+| `mock_server/app.py` | 被测服务：10 个业务接口 + `/health` + `/__admin/reset` |
 | `run_all.py` | 起服务、跑用例、生成报告的入口 |
 | `.coveragerc` | 覆盖率统计范围：只统计 `common` / `page` / `utils` |
 
@@ -80,8 +80,8 @@ pytest testcases/test_bookmark.py
 正常输出结尾：
 
 ```
-TOTAL                       160     28    82%
-============================= 25 passed in 1.42s ==============================
+TOTAL                       164     28    83%
+============================= 27 passed in 1.13s ==============================
 ```
 
 服务单独起时先验证一下：
@@ -164,6 +164,7 @@ TEST_PWD=your_password
 | 历史 | GET | `/history/list` | 返回 `total` 与 `list` |
 | 历史 | POST | `/history/clear` | 返回清空条数 |
 | 缓存 | POST | `/cache/clear` | 类型仅 `all` / `image` / `cookie` |
+| 缓存 | GET | `/cache/status` | 返回 `cache` 里各类型的清理次数 |
 | 无痕 | POST | `/incognito/switch` | `open` 必须布尔 |
 
 HTTP 状态码与业务码是两套口径：登录用户名为空返回 HTTP 400，其余业务错误返回 HTTP 200 并在响应体
@@ -176,7 +177,7 @@ HTTP 状态码与业务码是两套口径：登录用户名为空返回 HTTP 400
 | `test_login.py` | 3 | 正常登录、密码错误、用户名为空 |
 | `test_bookmark.py` | 9 | 新增 4 种入参、列表一致性、关键字搜索与无命中、标题含特殊字符、删除与重复删除 |
 | `test_history.py` | 8 | 新增 4 种入参、列表一致性、同日与跨天多条记录顺序、清空后复查 |
-| `test_cache.py` | 5 | 三种缓存类型、非法类型、无痕开关 |
+| `test_cache.py` | 7 | 三种缓存类型、非法类型、无痕开关、连续开关、图片与 Cookie 分开清理的计数 |
 
 ## 新增一条用例
 
@@ -260,13 +261,13 @@ common\logger.py              6      0   100%
 common\yaml_handler.py       16      5    69%   15-17, 21-22
 page\base_page.py             4      0   100%
 page\bookmark_page.py        11      0   100%
-page\cache_page.py           12      0   100%
+page\cache_page.py           16      0   100%
 page\history_page.py          9      0   100%
 page\login_page.py            7      0   100%
 utils\assert_util.py         11      2    82%   14-15
 utils\file_path.py           13      1    92%   17
 -------------------------------------------------------
-TOTAL                       160     28    82%
+TOTAL                       164     28    83%
 ```
 
 两个入口跑出来的数字不同，看数据时要留意：`run_all.py` 用 `subprocess` 启动 pytest，coverage 在子进程里才生效，

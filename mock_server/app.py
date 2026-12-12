@@ -147,8 +147,14 @@ def cache_clear():
     cache_type = data.get("cache_type", "all")
     if cache_type not in CACHE_TYPES:
         return fail(400, "不支持的缓存类型，可选 all/image/cookie")
-    STATE["cache"][cache_type] = True
+    STATE["cache"][cache_type] = STATE["cache"].get(cache_type, 0) + 1
     return ok({"cache_type": cache_type}, "缓存清理完成")
+
+
+@app.get(PREFIX + "/cache/status")
+def cache_status():
+    """各类缓存的清理次数，按类型分开计"""
+    return ok({"cache": STATE["cache"]}, "查询成功")
 
 
 @app.post(PREFIX + "/incognito/switch")

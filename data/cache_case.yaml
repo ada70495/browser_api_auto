@@ -13,3 +13,11 @@ clear_cache_cases:
     title: 仅清理 Cookie
     cache_type: "cookie"
     expect_msg: "缓存清理完成"
+
+incognito_sequence:
+  - open: true
+    expect_msg: "无痕模式已开启"
+  - open: false
+    expect_msg: "无痕模式已关闭"
+  - open: true
+    expect_msg: "无痕模式已开启"

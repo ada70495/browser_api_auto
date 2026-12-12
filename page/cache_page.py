@@ -15,3 +15,9 @@ class CachePage(BasePage):
         body = {"open": status}
         resp = self.api.send_request(path=path, method="POST", json_data=body)
         return resp
+
+    def cache_status(self):
+        """读取各类缓存的清理次数"""
+        path = "/cache/status"
+        resp = self.api.send_request(path=path, method="GET")
+        return resp
