@@ -9,9 +9,9 @@ from page.bookmark_page import BookmarkPage
 from utils.assert_util import assert_json_contain, assert_msg_contain, assert_status_code
 from utils.file_path import DATA_PATH
 
-bookmark_data = YamlHandler(os.path.join(DATA_PATH, "bookmark_case.yaml")).read_yaml()[
-    "add_bookmark_cases"
-]
+bookmark_cfg = YamlHandler(os.path.join(DATA_PATH, "bookmark_case.yaml")).read_yaml()
+bookmark_data = bookmark_cfg["add_bookmark_cases"]
+search_cfg = bookmark_cfg["search_by_url"]
 
 
 @allure.feature("浏览器-收藏夹模块")
@@ -97,6 +97,48 @@ class TestBookmarkApi:
         hit = [i for i in get_value(found, "data.list") if i["bookmark_id"] == get_value(res_json, "data.bookmark_id")]
         assert hit, "按特殊字符片段应能检索到该收藏"
         assert hit[0]["title"] == title, "检索结果标题与新增时一致"
+
+    @allure.story("关键字命中链接而非标题")
+    def test_search_bookmark_by_url(self):
+        """标题里不含关键字、只有链接包含时也要能搜到，说明匹配范围覆盖 url"""
+        bookmark = BookmarkPage()
+        created = bookmark.add_bookmark(search_cfg["title"], search_cfg["url"]).json()
+        assert created.get("code") == 200, "前置新增收藏失败"
+        bookmark_id = created["data"]["bookmark_id"]
+
+        found = bookmark.get_bookmark_list(keyword=search_cfg["keyword"]).json()
+        hits = [i for i in get_value(found, "data.list") if i["bookmark_id"] == bookmark_id]
+
+        assert hits, "链接含关键字时也应命中"
+        assert search_cfg["keyword"] not in hits[0]["title"], "标题本身不含该关键字"
+        assert search_cfg["keyword"] in hits[0]["url"], "命中来源是链接"
+
+    @allure.story("删除收藏后总数递减")
+    def test_bookmark_total_after_delete(self):
+        """新增两条后 total 加 2；删掉其中一条后 total 减 1，与列表长度同步"""
+        bookmark = BookmarkPage()
+        before = get_value(bookmark.get_bookmark_list().json(), "data.total")
+
+        ids = []
+        for index in range(2):
+            created = bookmark.add_bookmark(
+                f"总数校验{index}", f"https://www.example.com/total/{index}"
+            ).json()
+            assert created.get("code") == 200, "前置新增收藏失败"
+            ids.append(created["data"]["bookmark_id"])
+
+        added = bookmark.get_bookmark_list().json()["data"]
+        assert added["total"] == before + 2, "新增两条后 total 加 2"
+        assert added["total"] == len(added["list"]), "total 与列表长度一致"
+
+        bookmark.delete_bookmark(ids[0]).json()
+        after = bookmark.get_bookmark_list().json()["data"]
+        remain_ids = [i["bookmark_id"] for i in after["list"]]
+
+        assert after["total"] == added["total"] - 1, "删除一条后 total 减 1"
+        assert after["total"] == len(after["list"]), "删除后 total 与列表长度仍一致"
+        assert ids[0] not in remain_ids, "被删收藏不在列表中"
+        assert ids[1] in remain_ids, "另一条收藏仍在列表中"
 
     @allure.story("关键字无命中时返回空列表")
     def test_search_bookmark_no_match(self):

@@ -5,7 +5,7 @@
 技术栈：Python 3.13 + requests + pytest + PyYAML + Allure + loguru，被测服务用 Flask 起在本地。
 
 被测服务是仓库里的一个 Flask 应用（`mock_server/app.py`），10 个业务接口，路径统一在 `/api/v1` 前缀下，
-带参数校验和会话状态。用例都指向这个本机服务；当前 27 条，框架代码覆盖率 83%。
+带参数校验和会话状态。用例都指向这个本机服务；当前 29 条，框架代码覆盖率 83%。
 
 ## 环境要求
 
@@ -81,7 +81,7 @@ pytest testcases/test_bookmark.py
 
 ```
 TOTAL                       164     28    83%
-============================= 27 passed in 1.13s ==============================
+============================= 29 passed in 1.63s ==============================
 ```
 
 服务单独起时先验证一下：
@@ -158,7 +158,7 @@ TEST_PWD=your_password
 | --- | --- | --- | --- |
 | 登录 | POST | `/user/login` | 用户名为空 → HTTP 400；密码错 → `code` 401 |
 | 收藏 | POST | `/bookmark/add` | url 空、缺协议头、标题空 |
-| 收藏 | GET | `/bookmark/list` | 返回 `total` 与 `list`；`keyword` 参数按标题/链接模糊匹配 |
+| 收藏 | GET | `/bookmark/list` | 返回 `total` 与 `list`；`keyword` 按标题/链接模糊匹配，区分大小写 |
 | 收藏 | DELETE | `/bookmark/delete` | 不存在 → 404「收藏不存在」 |
 | 历史 | POST | `/history/add` | 标题、url、访问时间三项必填 |
 | 历史 | GET | `/history/list` | 返回 `total` 与 `list` |
@@ -175,7 +175,7 @@ HTTP 状态码与业务码是两套口径：登录用户名为空返回 HTTP 400
 | 测试文件 | 用例数 | 覆盖点 |
 | --- | --- | --- |
 | `test_login.py` | 3 | 正常登录、密码错误、用户名为空 |
-| `test_bookmark.py` | 9 | 新增 4 种入参、列表一致性、关键字搜索与无命中、标题含特殊字符、删除与重复删除 |
+| `test_bookmark.py` | 11 | 新增 4 种入参、列表一致性、关键字搜索与无命中、关键字命中链接、标题含特殊字符、删除与重复删除、删除后总数递减 |
 | `test_history.py` | 8 | 新增 4 种入参、列表一致性、同日与跨天多条记录顺序、清空后复查 |
 | `test_cache.py` | 7 | 三种缓存类型、非法类型、无痕开关、连续开关、图片与 Cookie 分开清理的计数 |
 
@@ -271,7 +271,7 @@ TOTAL                       164     28    83%
 ```
 
 两个入口跑出来的数字不同，看数据时要留意：`run_all.py` 用 `subprocess` 启动 pytest，coverage 在子进程里才生效，
-`logger.py`、`file_path.py` 这类在 import 阶段就执行完的模块统计不到，TOTAL 会掉到 74% 左右。
+`logger.py`、`file_path.py` 这类在 import 阶段就执行完的模块统计不到，TOTAL 会掉到 72% 左右。
 需要准确数字，直接在项目根目录执行 `pytest`。
 
 这个数字衡量的是「框架代码有多少分支被用例走到」，不等于业务接口覆盖率。
@@ -328,3 +328,4 @@ allure open reports/allure_html
 - 登录接口只校验固定账号，没有用户表和权限模型。
 - 覆盖率只覆盖框架代码，业务接口的参数组合没有穷举。
 - 断言基于状态码和提示文案，没有做响应结构（jsonschema）校验，字段类型变了不一定能发现。
+

@@ -22,3 +22,9 @@ add_bookmark_cases:
     title_name: ""
     url: https://www.baidu.com
     expect_msg: 标题不能为空
+
+# 关键字只在链接里出现：标题不含关键字，用来区分标题匹配与链接匹配
+search_by_url:
+  title: 研发文档入口
+  url: https://docs.example.com/pytest-guide
+  keyword: pytest-guide
