@@ -5,7 +5,7 @@
 技术栈：Python 3.13 + requests + pytest + PyYAML + Allure + loguru，被测服务用 Flask 起在本地。
 
 被测服务是仓库里的一个 Flask 应用（`mock_server/app.py`），10 个业务接口，路径统一在 `/api/v1` 前缀下，
-带参数校验和会话状态。用例都指向这个本机服务；当前 29 条，框架代码覆盖率 83%。
+带参数校验和会话状态。用例都指向这个本机服务；当前 31 条，框架代码覆盖率 84%。
 
 ## 环境要求
 
@@ -51,13 +51,14 @@ pip install -r requirements.txt
 | `common/json_util.py` | `to_json` / `get_value(data, "data.list.0.title")` / `extract_list` |
 | `page/base_page.py` | POM 父类，所有页面共用同一个 `BaseApi` 实例 |
 | `page/login_page.py` | 登录接口 |
+| `page/user_page.py` | 当前用户信息、令牌失效（运维接口） |
 | `page/bookmark_page.py` | 收藏：新增、列表（支持关键字）、删除 |
 | `page/history_page.py` | 历史：新增、列表、清空 |
 | `page/cache_page.py` | 缓存清理、无痕模式开关 |
 | `data/*.yaml` | 各模块用例参数与预期值 |
 | `testcases/conftest.py` | `login_data`（登录用例数据）、`mock_ready`（复位服务）、`get_login_token`（session 级登录） |
 | `testcases/test_*.py` | 参数化执行 + 业务断言，不出现 URL 和请求细节 |
-| `mock_server/app.py` | 被测服务：10 个业务接口 + `/health` + `/__admin/reset` |
+| `mock_server/app.py` | 被测服务：11 个业务接口 + `/health` + `/__admin/reset` + `/__admin/expire_token` |
 | `run_all.py` | 起服务、跑用例、生成报告的入口 |
 | `.coveragerc` | 覆盖率统计范围：只统计 `common` / `page` / `utils` |
 
@@ -80,8 +81,8 @@ pytest testcases/test_bookmark.py
 正常输出结尾：
 
 ```
-TOTAL                       164     28    83%
-============================= 29 passed in 1.63s ==============================
+TOTAL                       173     28    84%
+============================= 31 passed in 2.18s ==============================
 ```
 
 服务单独起时先验证一下：
@@ -156,7 +157,8 @@ TEST_PWD=your_password
 
 | 模块 | 方法 | 路径 | 主要校验 |
 | --- | --- | --- | --- |
-| 登录 | POST | `/user/login` | 用户名为空 → HTTP 400；密码错 → `code` 401 |
+| 登录 | POST | `/user/login` | 用户名为空 → HTTP 400；密码错 → `code` 401；每次登录签发新 token |
+| 用户 | GET | `/user/profile` | 无 token 或 token 已失效 → HTTP 401 |
 | 收藏 | POST | `/bookmark/add` | url 空、缺协议头、标题空 |
 | 收藏 | GET | `/bookmark/list` | 返回 `total` 与 `list`；`keyword` 按标题/链接模糊匹配，区分大小写 |
 | 收藏 | DELETE | `/bookmark/delete` | 不存在 → 404「收藏不存在」 |
@@ -174,9 +176,9 @@ HTTP 状态码与业务码是两套口径：登录用户名为空返回 HTTP 400
 
 | 测试文件 | 用例数 | 覆盖点 |
 | --- | --- | --- |
-| `test_login.py` | 3 | 正常登录、密码错误、用户名为空 |
+| `test_login.py` | 4 | 正常登录、密码错误、用户名为空、token 失效后重新登录 |
 | `test_bookmark.py` | 11 | 新增 4 种入参、列表一致性、关键字搜索与无命中、关键字命中链接、标题含特殊字符、删除与重复删除、删除后总数递减 |
-| `test_history.py` | 8 | 新增 4 种入参、列表一致性、同日与跨天多条记录顺序、清空后复查 |
+| `test_history.py` | 9 | 新增 4 种入参、列表一致性、同日与跨天多条记录顺序、清空后复查、清空后再新增 |
 | `test_cache.py` | 7 | 三种缓存类型、非法类型、无痕开关、连续开关、图片与 Cookie 分开清理的计数 |
 
 ## 新增一条用例
@@ -238,7 +240,8 @@ assert get_value(res_json, "data.list.0.url") == "https://www.baidu.com"
 ## 关于 token
 
 登录成功后 `conftest.py` 调 `settings.set_token()` 把 token 写进模块变量，`BaseApi` 每次请求前调
-`settings.get_token()` 读出来加 `Authorization: Bearer`。
+`settings.get_token()` 读出来加 `Authorization: Bearer`。服务端只认最近一次登录签发的 token，
+`/__admin/expire_token` 可以把当前 token 立即置为失效，用来复现登录态过期后的 401 与重新登录流程。
 
 这里原来的写法是 `from config.settings import TOKEN`，然后在 conftest 里 `settings.TOKEN = token`，
 结果 token 永远加不上：`from ... import NAME` 在导入时把值绑定到当前命名空间，之后改 `settings.TOKEN`
@@ -264,14 +267,15 @@ page\bookmark_page.py        11      0   100%
 page\cache_page.py           16      0   100%
 page\history_page.py          9      0   100%
 page\login_page.py            7      0   100%
+page\user_page.py             9      0   100%
 utils\assert_util.py         11      2    82%   14-15
 utils\file_path.py           13      1    92%   17
 -------------------------------------------------------
-TOTAL                       164     28    83%
+TOTAL                       173     28    84%
 ```
 
 两个入口跑出来的数字不同，看数据时要留意：`run_all.py` 用 `subprocess` 启动 pytest，coverage 在子进程里才生效，
-`logger.py`、`file_path.py` 这类在 import 阶段就执行完的模块统计不到，TOTAL 会掉到 72% 左右。
+`logger.py`、`file_path.py` 这类在 import 阶段就执行完的模块统计不到，TOTAL 会掉到 73% 左右。
 需要准确数字，直接在项目根目录执行 `pytest`。
 
 这个数字衡量的是「框架代码有多少分支被用例走到」，不等于业务接口覆盖率。

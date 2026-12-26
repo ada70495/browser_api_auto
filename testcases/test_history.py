@@ -57,6 +57,28 @@ class TestHistoryApi:
         after = history.get_history_list().json()
         assert get_value(after, "data.total") == 0, "清空后历史记录总数应为 0"
 
+    @allure.story("清空后重新开始计数")
+    def test_history_add_after_clear(self):
+        """清空把总数归零，之后再新增从 1 条重新累计，不残留清空前的记录"""
+        history = HistoryPage()
+        history.add_history("清空前一", "https://www.example.com/before-1", "2026-12-26 09:00:00")
+        history.add_history("清空前二", "https://www.example.com/before-2", "2026-12-26 09:10:00")
+
+        assert_status_code(history.clear_all_history())
+        assert get_value(history.get_history_list().json(), "data.total") == 0, "清空后总数应为 0"
+
+        assert_status_code(
+            history.add_history(
+                "清空后新记录", "https://www.example.com/after-clear", "2026-12-26 10:00:00"
+            )
+        )
+        res_json = history.get_history_list().json()
+        titles = [item["title"] for item in get_value(res_json, "data.list")]
+
+        assert_status_code(history.get_history_list())
+        assert get_value(res_json, "data.total") == 1, "清空后新增应重新从 1 条累计"
+        assert titles == ["清空后新记录"], "列表只应保留清空后新增的那条"
+
     @allure.story("多条记录按访问时间追加")
     def test_history_records_order(self):
         history = HistoryPage()

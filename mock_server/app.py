@@ -14,7 +14,7 @@ app = Flask(__name__)
 app.json.ensure_ascii = False
 
 PREFIX = "/api/v1"
-TOKEN = "mock-token-browser-2026"
+TOKEN_PREFIX = "mock-token-browser-2026"
 
 CACHE_TYPES = {"all", "image", "cookie"}
 
@@ -26,6 +26,9 @@ def init_state():
         "history": [],
         "cache": {},
         "incognito": False,
+        # 当前有效的登录令牌与签发次数：每次登录签发新令牌，旧令牌随之失效
+        "token": None,
+        "token_seq": 0,
     }
 
 
@@ -56,6 +59,13 @@ def reset():
     return ok({"reset": True}, "数据已复位")
 
 
+@app.post("/__admin/expire_token")
+def expire_token():
+    """运维接口：让当前令牌立即失效，用于模拟登录态过期"""
+    STATE["token"] = None
+    return ok({"expired": True}, "令牌已失效")
+
+
 # ---------------- 登录 ----------------
 @app.post(PREFIX + "/user/login")
 def login():
@@ -66,12 +76,23 @@ def login():
         return fail(400, "用户名不能为空", http_status=400)
     if password != "123456":
         return fail(401, "密码错误")
-    return ok({"token": TOKEN, "username": username}, "登录成功")
+    STATE["token_seq"] += 1
+    STATE["token"] = f"{TOKEN_PREFIX}-{STATE['token_seq']}"
+    return ok({"token": STATE["token"], "username": username}, "登录成功")
 
 
 def _check_token():
     auth = request.headers.get("Authorization", "")
-    return bool(auth) and TOKEN in auth
+    token = STATE["token"]
+    return bool(token) and auth == f"Bearer {token}"
+
+
+@app.get(PREFIX + "/user/profile")
+def user_profile():
+    """当前登录用户信息：令牌缺失或已失效返回 401"""
+    if not _check_token():
+        return fail(401, "登录已失效，请重新登录", http_status=401)
+    return ok({"username": "test01", "role": "admin"}, "查询成功")
 
 
 # ---------------- 收藏夹 ----------------
